@@ -1,0 +1,14 @@
+# Сгенерированные HTML-отчеты
+*.html
+*report*.html
+
+# Системные файлы Windows и IDE
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Временные файлы и логи
+*.log
+*.tmp
