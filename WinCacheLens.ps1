@@ -4,24 +4,41 @@
 .DESCRIPTION
     Я создал этот инструмент, чтобы вы могли без установки тяжелых программ найти,
     куда пропало место на диске. Скрипт автоматически определяет ваш профиль пользователя,
-    классифицирует находки по безопасности удаления и собирает интерактивный отчет в браузере.
+    спрашивает желаемую глубину поиска и собирает интерактивный отчет в браузере.
 #>
 
 param (
-    # Я использую переменную $env:USERPROFILE, чтобы автоматически определить вашу папку пользователя и просканировать именно её
+    # Я использую переменную $env:USERPROFILE, чтобы автоматически определить вашу папку пользователя
     [string]$ScanPath = $env:USERPROFILE,
 
     # Порог размера (в МБ) — я отсеиваю мелкие файлы, чтобы не перегружать ваш отчет
     [int]$MinSizeMB = 300,
 
-    # Глубина поиска папок — оптимальный баланс между скоростью и детализацией для вашего ПК
+    # Глубина по умолчанию, если вы просто нажмете Enter при запуске
     [int]$MaxDepth = 4
 )
 
-Write-Host "===================================================" -ForegroundColor DarkCyan
-Write-Host "  WinCache-Lens | Smart Profile Disk Analyzer      " -ForegroundColor Cyan
-Write-Host "===================================================" -ForegroundColor DarkCyan
-Write-Host "Scanning your profile: $ScanPath (items >= $MinSizeMB MB)..." -ForegroundColor Gray
+Clear-Host
+Write-Host "=============================================================" -ForegroundColor DarkCyan
+Write-Host "  WinCache-Lens | Smart Profile Disk Analyzer                " -ForegroundColor Cyan
+Write-Host "=============================================================" -ForegroundColor DarkCyan
+Write-Host "Целевая папка (Target): $ScanPath" -ForegroundColor Gray
+Write-Host ""
+
+# Интерактивный запрос глубины поиска с понятным объяснением для пользователя
+Write-Host "Настройка глубины поиска / Search Depth Setup:" -ForegroundColor Yellow
+Write-Host "Глубина определяет, насколько глубоко я буду заглядывать во вложенные папки." -ForegroundColor White
+Write-Host "  [2-3] Быстро (~10 сек) — покажет основные крупные папки." -ForegroundColor DarkGray
+Write-Host "  [4]   Оптимально (~25 сек) — найдет скрытый кэш программ и браузеров (рекомендую)." -ForegroundColor Green
+Write-Host "  [5-6] Глубоко (~1-2 мин) — максимальная детализация всех подпапок." -ForegroundColor DarkGray
+Write-Host ""
+
+$UserDepth = Read-Host "Введите глубину от 1 до 8 (или просто нажмите Enter для значения по умолчанию [$MaxDepth])"
+if ($UserDepth -match '^\d+$' -and [int]$UserDepth -ge 1 -and [int]$UserDepth -le 10) {
+    $MaxDepth = [int]$UserDepth
+}
+
+Write-Host "`nОтлично! Запускаю сканирование (глубина: $MaxDepth, объекты от $MinSizeMB МБ)... Пожалуйста, подождите." -ForegroundColor Cyan
 
 $MinBytes = $MinSizeMB * 1MB
 $Results = [System.Collections.Generic.List[PSObject]]::new()
@@ -44,7 +61,7 @@ Get-ChildItem -Path $ScanPath -Directory -Recurse -Depth $MaxDepth -Force -Error
     if ($size -ge $MinBytes) {
         $Results.Add([PSCustomObject]@{
             Type = "dir"; SizeGB = [math]::Round($size / 1GB, 2); Bytes = $size; Path = $_.FullName;
-            OpenPath = $_.FullName; AgeDays = [math]::Max(0, ($Now - $_.LastWriteTime).Days);
+            AgeDays = [math]::Max(0, ($Now - $_.LastWriteTime).Days);
             LastMod = $_.LastWriteTime.ToString("yyyy-MM-dd"); Status = (Get-SafetyStatus $_.FullName "" $true)
         })
     }
@@ -53,7 +70,7 @@ Get-ChildItem -Path $ScanPath -Directory -Recurse -Depth $MaxDepth -Force -Error
 Get-ChildItem -Path $ScanPath -File -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.Length -ge $MinBytes } | ForEach-Object {
     $Results.Add([PSCustomObject]@{
         Type = "file"; SizeGB = [math]::Round($_.Length / 1GB, 2); Bytes = $_.Length; Path = $_.FullName;
-        OpenPath = $_.DirectoryName; AgeDays = [math]::Max(0, ($Now - $_.LastWriteTime).Days);
+        AgeDays = [math]::Max(0, ($Now - $_.LastWriteTime).Days);
         LastMod = $_.LastWriteTime.ToString("yyyy-MM-dd"); Status = (Get-SafetyStatus $_.FullName $_.Extension $false)
     })
 }
@@ -67,13 +84,16 @@ $Html = @"
 <style>
   body { font-family: 'Segoe UI', system-ui, sans-serif; background: #121212; color: #e0e0e0; margin: 0; padding: 24px; }
   .container { max-width: 1300px; margin: 0 auto; }
-  .header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; flex-wrap: wrap; gap: 15px; }
+  .header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 18px; flex-wrap: wrap; gap: 15px; }
   h1 { font-size: 22px; color: #fff; margin: 0 0 5px 0; display: flex; align-items: center; gap: 12px; }
   .sub { color: #888; font-size: 14px; }
   .lang-btn { background: #2a2a2a; border: 1px solid #444; color: #fff; padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: bold; }
+  .lang-btn:hover { background: #3a3a3a; }
   .stats { display: flex; gap: 15px; }
   .stat-box { background: #1a1a1a; border: 1px solid #2c2c2c; padding: 10px 16px; border-radius: 8px; }
   .stat-val { font-size: 18px; font-weight: bold; color: #fff; } .stat-lbl { font-size: 12px; color: #888; }
+  .tip-banner { background: #18222d; border: 1px solid #263849; border-left: 4px solid #2196f3; padding: 12px 16px; border-radius: 6px; margin-bottom: 18px; font-size: 13px; color: #cfd8dc; display: flex; align-items: center; gap: 10px; }
+  kbd { background: #263238; border: 1px solid #455a64; border-radius: 4px; padding: 2px 6px; font-family: Consolas, monospace; font-size: 12px; color: #fff; }
   .chart-box { background: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
   .chart-row { display: flex; align-items: center; margin-bottom: 8px; font-size: 13px; }
   .chart-label { width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 10px; font-family: Consolas, monospace; }
@@ -93,8 +113,7 @@ $Html = @"
   .badge-review { background: #e65100; color: #ffcc80; }
   .badge-danger { background: #b71c1c; color: #ffcdd2; }
   .path-cell { word-break: break-all; font-family: Consolas, monospace; color: #ccc; }
-  .actions { display: flex; gap: 6px; }
-  .btn { background: #2c2c2c; border: 1px solid #444; color: #fff; padding: 5px 10px; border-radius: 4px; cursor: pointer; text-decoration: none; font-size: 12px; white-space: nowrap; }
+  .btn { background: #2c2c2c; border: 1px solid #444; color: #fff; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; white-space: nowrap; transition: all 0.2s; }
   .btn:hover { background: #3c3c3c; }
 </style></head><body>
 <div class="container">
@@ -107,6 +126,9 @@ $Html = @"
       <div class="stat-box"><div class="stat-val" id="statCount">0</div><div class="stat-lbl" id="lblCount">Найдено объектов</div></div>
       <div class="stat-box"><div class="stat-val" id="statSafe" style="color:#66bb6a;">0 ГБ</div><div class="stat-lbl" id="lblSafe">Безопасно очистить</div></div>
     </div>
+  </div>
+  <div class="tip-banner" id="tipBanner">
+    💡 <span><b>Как быстро открыть папку в Проводнике:</b> Нажмите <b>«📋 Копировать путь»</b> → нажмите <kbd>Win</kbd> + <kbd>R</kbd> на клавиатуре → вставьте (<kbd>Ctrl</kbd> + <kbd>V</kbd>) → нажмите <kbd>Enter</kbd>.</span>
   </div>
   <div class="chart-box"><div style="font-size:12px;color:#aaa;margin-bottom:10px;" id="chartTitle">ТОП-10 ОБЪЕКТОВ (ЗЕЛЕНЫЙ = МОЖНО УДАЛЯТЬ, ЖЕЛТЫЙ = ПРОВЕРИТЬ, КРАСНЫЙ = НЕ ТРОГАТЬ)</div><div id="chart"></div></div>
   <div class="controls">
@@ -143,6 +165,7 @@ $Html = @"
   const i18n = {
     ru: {
       sub: 'Ваши объекты от $MinSizeMB МБ • Глубина поиска: $MaxDepth', lblCount: 'Найдено объектов', lblSafe: 'Безопасно очистить',
+      tip: '💡 <span><b>Как быстро открыть папку в Проводнике:</b> Нажмите <b>«📋 Копировать путь»</b> → нажмите <kbd>Win</kbd> + <kbd>R</kbd> на клавиатуре → вставьте (<kbd>Ctrl</kbd> + <kbd>V</kbd>) → нажмите <kbd>Enter</kbd>.</span>',
       chartTitle: 'ТОП-10 ОБЪЕКТОВ (ЗЕЛЕНЫЙ = МОЖНО УДАЛЯТЬ, ЖЕЛТЫЙ = ПРОВЕРИТЬ, КРАСНЫЙ = НЕ ТРОГАТЬ)',
       search: 'Поиск по вашим папкам (Adobe, Cache, Downloads, .zip)...',
       allTypes: 'Все типы', dirs: 'Только папки', files: 'Только файлы',
@@ -150,10 +173,11 @@ $Html = @"
       age0: 'Любой возраст', age30: 'Старше 30 дн.', age180: 'Старше 6 мес.', age365: 'Старше 1 года',
       thType: 'Статус', thSize: 'Размер', thDate: 'Дата', thPath: 'Путь', thAct: 'Действие',
       dir: 'Папка', file: 'Файл', bSafe: '🟢 Можно удалить', bReview: '🟡 Проверить', bDanger: '🔴 Не трогать',
-      open: '📂 Открыть папку', gb: 'ГБ'
+      copy: '📋 Копировать путь', copied: '✓ Скопировано!', gb: 'ГБ'
     },
     en: {
       sub: 'Your items >= $MinSizeMB MB • Search depth: $MaxDepth', lblCount: 'Items found', lblSafe: 'Safe to clean',
+      tip: '💡 <span><b>How to open a folder in File Explorer:</b> Click <b>"📋 Copy path"</b> → press <kbd>Win</kbd> + <kbd>R</kbd> on your keyboard → paste (<kbd>Ctrl</kbd> + <kbd>V</kbd>) → press <kbd>Enter</kbd>.</span>',
       chartTitle: 'TOP-10 ITEMS (GREEN = SAFE TO DELETE, YELLOW = REVIEW, RED = DO NOT TOUCH)',
       search: 'Search your folders (Adobe, Cache, Downloads, .zip)...',
       allTypes: 'All types', dirs: 'Folders only', files: 'Files only',
@@ -161,7 +185,7 @@ $Html = @"
       age0: 'Any age', age30: 'Older than 30d', age180: 'Older than 6m', age365: 'Older than 1y',
       thType: 'Status', thSize: 'Size', thDate: 'Date', thPath: 'Path', thAct: 'Action',
       dir: 'Folder', file: 'File', bSafe: '🟢 Safe to delete', bReview: '🟡 Review', bDanger: '🔴 Do not touch',
-      open: '📂 Open folder', gb: 'GB'
+      copy: '📋 Copy path', copied: '✓ Copied!', gb: 'GB'
     }
   };
 
@@ -171,6 +195,7 @@ $Html = @"
     document.getElementById('subTitle').innerText = t.sub;
     document.getElementById('lblCount').innerText = t.lblCount;
     document.getElementById('lblSafe').innerText = t.lblSafe;
+    document.getElementById('tipBanner').innerHTML = t.tip;
     document.getElementById('chartTitle').innerText = t.chartTitle;
     document.getElementById('search').placeholder = t.search;
     document.getElementById('optAllTypes').innerText = t.allTypes;
@@ -203,8 +228,11 @@ $Html = @"
   }
 
   function copyPath(idx, btn) {
+    const t = i18n[lang];
     navigator.clipboard.writeText(window.currentList[idx].Path);
-    btn.innerText = '✓'; setTimeout(() => btn.innerText = '📋', 1200);
+    btn.innerText = t.copied;
+    btn.style.borderColor = '#4caf50';
+    setTimeout(() => { btn.innerText = t.copy; btn.style.borderColor = '#444'; }, 1400);
   }
 
   function render() {
@@ -222,8 +250,7 @@ $Html = @"
     document.getElementById('tbody').innerHTML = window.currentList.map((item, idx) => {
       const typeBadge = '<span class="badge ' + (item.Type === 'dir' ? 'badge-dir' : 'badge-file') + '">' + (item.Type === 'dir' ? t.dir : t.file) + '</span>';
       const stBadge = item.Status === 'safe' ? '<span class="badge badge-safe">' + t.bSafe + '</span>' : (item.Status === 'danger' ? '<span class="badge badge-danger">' + t.bDanger + '</span>' : '<span class="badge badge-review">' + t.bReview + '</span>');
-      const fileUrl = 'file:///' + encodeURI(item.OpenPath.replace(/\\/g, '/'));
-      return '<tr><td>' + typeBadge + stBadge + '</td><td><b>' + item.SizeGB + ' ' + t.gb + '</b></td><td>' + item.LastMod + '</td><td class="path-cell">' + item.Path + '</td><td class="actions"><a class="btn" href="' + fileUrl + '" target="_blank">' + t.open + '</a><button class="btn" onclick="copyPath(' + idx + ', this)" title="Copy path">📋</button></td></tr>';
+      return '<tr><td>' + typeBadge + stBadge + '</td><td><b>' + item.SizeGB + ' ' + t.gb + '</b></td><td>' + item.LastMod + '</td><td class="path-cell">' + item.Path + '</td><td><button class="btn" onclick="copyPath(' + idx + ', this)">' + t.copy + '</button></td></tr>';
     }).join('');
   }
 
