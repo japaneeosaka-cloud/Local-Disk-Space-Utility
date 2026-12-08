@@ -1,4 +1,4 @@
-# WinCache-Lens
+# 🔍 WinCache-Lens
 
 [🇷🇺 Читать на русском](#-wincache-lens-ru)
 
@@ -28,6 +28,10 @@ The script automatically detects your Windows user profile (`%USERPROFILE%`), sc
 .\WinCacheLens.ps1 -ScanPath "C:\" -MinSizeMB 500 -MaxDepth 3
 ```
 
+## ⚠️ Important Safety Notice
+
+Even though **WinCache-Lens** automatically categorizes folders (`Safe to delete`, `Review manually`, `Do not touch`), **always double-check the contents of any folder before deleting it**. Different apps may store important project files, saves, or custom presets inside directories named `Cache` or `Temp`. The author is not responsible for any accidental data loss.
+
 ---
 
 # 🇷🇺 WinCache-Lens (RU)
@@ -51,6 +55,10 @@ The script automatically detects your Windows user profile (`%USERPROFILE%`), sc
 1. Скачайте репозиторий (**Code → Download ZIP**) и распакуйте архив.
 2. Запустите **`Start.bat`** двойным кликом мыши.
 3. Подождите 15–40 секунд — отчет откроется в браузере автоматически.
+
+## ⚠️ Важное предупреждение
+
+Несмотря на то, что **WinCache-Lens** автоматически делит находки на категории («Можно безопасно удалить», «Проверить вручную», «Не трогать»), **в любом случае проверяйте содержимое папок перед удалением**. Некоторые программы могут хранить важные файлы проектов, сохранения или пресеты внутри директорий с названиями `Cache` или `Temp`. Автор не несет ответственности за случайную потерю данных.
 
 ## 📄 License / Лицензия
 
